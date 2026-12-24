@@ -13,9 +13,20 @@ import {
 } from "./notificationController.js";
 import badgeService from "../services/badge.service.js";
 import { scanUpload } from "../security/uploadScanner.js";
+import {
+  resolveUserProfileVariant,
+  toAdminUserDto,
+  toPublicUserDto,
+  toSelfUserDto,
+} from "../utils/userProfileDto.js";
+import {
+  invalidateUserAccountStateCache,
+  invalidateUserProfileCache,
+  invalidateUserRelationshipCache,
+} from "../utils/userCacheInvalidation.js";
 
 const PUBLIC_FIELDS =
-  "name avatar bio role interests gender age country language";
+  "name avatar bio role interests gender age country language verifiedEducator";
 
 // Update user profile (including avatar upload to Cloudinary)
 export const updateUser = async (req, res) => {
@@ -127,9 +138,11 @@ export const updateUser = async (req, res) => {
       });
     }
 
+    await invalidateUserProfileCache(req.params.id, "profile_update");
+
     res.status(200).json({
       success: true,
-      user,
+      user: toSelfUserDto(user),
     });
   } catch (error) {
     logger.error("Profile update error:", error);
@@ -152,19 +165,17 @@ export const updateUser = async (req, res) => {
 // Get user by ID
 export const getUser = async (req, res) => {
   try {
-    const isSelf = req.user?._id
-      ? req.user._id.toString() === req.params.id
-      : false;
+    const { variant } = resolveUserProfileVariant(req, req.params.id);
     let query = User.findById(req.params.id);
     if (typeof query.lean === "function") {
       query = query.lean();
     }
 
-    if (!isSelf) {
+    if (variant === "public") {
       query.select(PUBLIC_FIELDS);
     } else {
       query.select(
-        "-password -twoFactor.secret -twoFactor.pendingSecret -twoFactor.recoveryCodes -resetTokenHash",
+        "-password -twoFactor.secret -twoFactor.pendingSecret -twoFactor.recoveryCodes -resetTokenHash -resetTokenExpiry",
       );
     }
 
@@ -176,17 +187,23 @@ export const getUser = async (req, res) => {
       });
     }
 
-    const userObj = { ...user };
+    let badges = [];
     try {
-      const badges = await badgeService.getUserBadges(user._id);
-      userObj.badges = badges;
+      badges = await badgeService.getUserBadges(user._id);
     } catch (_err) {
-      userObj.badges = [];
+      badges = [];
     }
+
+    const dto =
+      variant === "self"
+        ? toSelfUserDto(user, badges)
+        : variant === "admin"
+          ? toAdminUserDto(user, badges)
+          : toPublicUserDto(user, badges);
 
     res.status(200).json({
       success: true,
-      user: userObj,
+      user: dto,
     });
   } catch (error) {
     logger.error("Get user error:", error);
@@ -228,6 +245,8 @@ export const deleteUser = async (req, res) => {
       requestKey,
       req,
     });
+
+    await invalidateUserAccountStateCache(req.params.id);
 
     res.status(202).json({
       success: true,
@@ -306,6 +325,8 @@ export const followUser = async (req, res) => {
       );
     }
 
+    await invalidateUserRelationshipCache(currentUserId, userId);
+
     res.status(200).json({
       success: true,
       message: "Successfully followed user",
@@ -366,6 +387,8 @@ export const unfollowUser = async (req, res) => {
         logger.error("Error creating unfollow notification:", err),
       );
     }
+
+    await invalidateUserRelationshipCache(currentUserId, userId);
 
     res.status(200).json({
       success: true,

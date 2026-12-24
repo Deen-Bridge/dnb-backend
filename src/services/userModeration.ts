@@ -3,6 +3,7 @@ import ModerationLog from "../models/ModerationLog.js";
 import Notification from "../models/Notification.js";
 import { recordAudit } from "./audit/auditService.js";
 import { AUDIT_ACTIONS } from "../models/AuditLog.js";
+import { invalidateUserAccountStateCache } from "../utils/userCacheInvalidation.js";
 
 export class UserModerationService {
   async suspendUser({ adminId, userId, reason, durationDays, req }) {
@@ -17,6 +18,7 @@ export class UserModerationService {
     user.isActive = false;
     user.lockUntil = suspendedUntil;
     await user.save();
+    await invalidateUserAccountStateCache(userId);
 
     const modLog = await ModerationLog.create({
       admin: adminId,
@@ -60,6 +62,7 @@ export class UserModerationService {
     user.isActive = false;
     user.lockUntil = new Date(8640000000000000);
     await user.save();
+    await invalidateUserAccountStateCache(userId);
 
     const modLog = await ModerationLog.create({
       admin: adminId,
@@ -101,6 +104,7 @@ export class UserModerationService {
     user.isActive = true;
     user.lockUntil = null;
     await user.save();
+    await invalidateUserAccountStateCache(userId);
 
     const modLog = await ModerationLog.create({
       admin: adminId,

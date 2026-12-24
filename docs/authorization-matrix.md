@@ -60,3 +60,28 @@ Notes on review status codes:
   intentionally NOT wrapped by the ownership layer.
 - There is **no book-update route** and **no course-delete route** in the
   current API surface, so those cells do not exist yet.
+
+
+## Authenticated Response Caching Policy (PROD-AUDIT BE-075)
+
+Protected or authorization-varying endpoints MUST NEVER cache responses under a
+shared, viewer-unaware key:
+
+1. **Default Deny on Authenticated Contexts**: `cacheMiddleware` bypasses Redis
+   and sets `Cache-Control: private, no-store` + `Vary: Authorization, Cookie`
+   whenever `req.user` or an `Authorization` header is present unless
+   `allowAuthenticated: true` is paired with an explicit `variantPolicy`:
+   - `"viewer-scoped"` — `keyGenerator(req)` must embed the caller's user ID
+     (enforced at registration and verified at runtime).
+   - `"variant-resolver"` — `variantResolver(req)` resolves `{ cacheKey,
+     cacheable, isPublic }` per viewer variant (e.g. `resolveUserProfileVariant`
+     isolates `user:profile:public:<id>`, `user:profile:self:<id>:viewer:<uid>`,
+     and `user:profile:admin:<id>:role:admin`, keeping `self` and `admin`
+     non-cacheable with `private, no-store`).
+   - `"public-invariant"` — reserved for strictly viewer-invariant aggregates.
+2. **Explicit DTO Projection**: Controllers serving multiple viewer roles must
+   project through explicit allowlist DTOs (`toPublicUserDto`, `toSelfUserDto`,
+   `toAdminUserDto`) rather than serializing raw Mongoose documents.
+3. **Mutation Invalidation**: Profile edits, preference visibility/language
+   updates, badge awards, follow/unfollow mutations, and moderation or
+   verification state changes must invoke `userCacheInvalidation` helpers.
