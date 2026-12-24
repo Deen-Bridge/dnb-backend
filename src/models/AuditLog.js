@@ -91,6 +91,12 @@ export const AUDIT_ACTIONS = Object.freeze({
   // Security controls
   SECURITY_IP_BLOCK:         "security.ip_block",
   SECURITY_IP_UNBLOCK:       "security.ip_unblock",
+
+  // Certificate private delivery & revocation (PROD-AUDIT BE-101 / issue #701)
+  CERTIFICATE_DOWNLOAD_SUCCESS: "certificate.download.success",
+  CERTIFICATE_DOWNLOAD_DENIED:  "certificate.download.denied",
+  CERTIFICATE_TOKEN_ISSUED:     "certificate.token.issued",
+  CERTIFICATE_REVOKED:          "certificate.revoked",
 });
 
 const ACTION_VALUES = Object.values(AUDIT_ACTIONS);
