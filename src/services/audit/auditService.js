@@ -101,6 +101,12 @@ const METADATA_ALLOWLIST = new Set([
   "scope",
   "expiresInSec",
   "source",
+
+  // Certificate delivery (PROD-AUDIT BE-101 / issue #701)
+  "certificateId",
+  "certificateVersion",
+  "authMode",
+  "certificateStatus",
 ]);
 
 /**

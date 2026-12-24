@@ -55,6 +55,31 @@ const certificateSchema = new mongoose.Schema(
     verificationUrl: {
       type: String,
     },
+    status: {
+      type: String,
+      enum: ["active", "revoked", "superseded"],
+      default: "active",
+      index: true,
+    },
+    version: {
+      type: Number,
+      default: 1,
+      min: 1,
+    },
+    shareTokenVersion: {
+      type: Number,
+      default: 1,
+      min: 1,
+    },
+    revokedAt: {
+      type: Date,
+      default: null,
+    },
+    revocationReason: {
+      type: String,
+      default: null,
+      maxlength: 280,
+    },
   },
   { timestamps: true }
 );
