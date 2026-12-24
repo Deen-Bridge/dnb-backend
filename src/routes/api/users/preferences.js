@@ -4,6 +4,7 @@ import UserPreferences from "../../../models/UserPreferences.js";
 import User from "../../../models/User.js";
 import logger from "../../../config/logger.js";
 import { emitPreferenceUpdate } from "../../../sockets/preferences.socket.js";
+import { invalidateUserProfileCache } from "../../../utils/userCacheInvalidation.js";
 import { EventEmitter } from "events";
 
 export const preferenceEvents = new EventEmitter();
@@ -208,6 +209,9 @@ export const updateUserPreferences = async (req, res) => {
       await User.findByIdAndUpdate(userId, { language: updates.language }).catch((err) => {
         logger.warn("Failed to sync language to User profile:", err.message);
       });
+    }
+    if (updates.language || updates.privacy) {
+      await invalidateUserProfileCache(userId, "preferences_update");
     }
 
     emitPreferenceUpdate(userId.toString(), preferences.toObject());

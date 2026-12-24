@@ -7,6 +7,7 @@ import EducatorVerification, {
 import User from "../../models/User.js";
 import { AUDIT_ACTIONS } from "../../models/AuditLog.js";
 import { recordAudit } from "../../services/audit/auditService.js";
+import { invalidateUserAccountStateCache } from "../../utils/userCacheInvalidation.js";
 
 const SIGNED_URL_TTL_SECONDS = 600;
 
@@ -193,6 +194,10 @@ const performReview = async (req, res, targetStatus, auditAction) => {
     await session.abortTransaction();
     session.endSession();
     throw err;
+  }
+
+  if (targetStatus === VERIFICATION_STATUS.APPROVED) {
+    await invalidateUserAccountStateCache(applicantId);
   }
 
   await recordAudit({

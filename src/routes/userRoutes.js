@@ -27,6 +27,10 @@ import {
   invalidateCacheMiddleware,
 } from "../middlewares/cache.js";
 import { CACHE_TTL, CACHE_KEYS } from "../utils/cache.js";
+import {
+  resolveUserProfileVariant,
+  USER_PROFILE_CACHE_NAMESPACES,
+} from "../utils/userProfileDto.js";
 import { exportMyData } from "../controllers/gdprExportController.js";
 import { idempotency } from "../middlewares/idempotency.js";
 import {
@@ -123,12 +127,14 @@ router.post("/me/privacy-requests/:requestId/retry", protect, idempotency({ requ
 router.use("/me/preferences", preferencesRoutes);
 router.use("/preferences", preferencesRoutes);
 
-// Get personalized recommendations - cached for 10 minutes (must be before /:id)
+// Get personalized recommendations - viewer-scoped cache (must be before /:id)
 router.get(
   "/recommendations",
   protect,
-  cacheMiddleware(CACHE_TTL.USERS, (req) =>
-    `${CACHE_KEYS.USER}${req.user._id}:recommendations`
+  cacheMiddleware(
+    CACHE_TTL.USERS,
+    (req) => `${CACHE_KEYS.USER}${req.user._id}:recommendations`,
+    { allowAuthenticated: true, variantPolicy: "viewer-scoped" }
   ),
   getRecommendations
 );
@@ -143,10 +149,13 @@ router.put(
     }
     next();
   },
-  uploadImage.single("avatar"),
-  invalidateCacheMiddleware([`${CACHE_KEYS.USER}*`]),
-  updateUser
-);
+    uploadImage.single("avatar"),
+    invalidateCacheMiddleware([
+      `${CACHE_KEYS.USER}*`,
+      `${USER_PROFILE_CACHE_NAMESPACES.PUBLIC}*`,
+    ]),
+    updateUser
+  );
 
 // Profile completion routes (must be before /:id)
 router.use("/completion", completionRoutes);
@@ -157,15 +166,19 @@ router.get("/:userId/badges", protect, getUserBadgesController);
 // Fetch user profile completion
 router.get("/:userId/completion", protect, getUserCompletion);
 
-// Get user by ID - cached for 10 minutes
+// Get user by ID - authorization-variant-isolated cache (PROD-AUDIT BE-075)
 router.get(
   "/:id",
   protect,
-  cacheMiddleware(CACHE_TTL.USERS, userCacheKey),
+  cacheMiddleware(CACHE_TTL.USERS, null, {
+    allowAuthenticated: true,
+    variantPolicy: "variant-resolver",
+    variantResolver: (req) => resolveUserProfileVariant(req, req.params.id),
+  }),
   getUser
 );
 
-// Delete user - invalidates user cache
+// Delete user - invalidates user & profile namespaces
 router.delete(
   "/:id",
   protect,
@@ -175,7 +188,10 @@ router.delete(
     }
     next();
   },
-  invalidateCacheMiddleware([`${CACHE_KEYS.USER}*`]),
+  invalidateCacheMiddleware([
+    `${CACHE_KEYS.USER}*`,
+    `${USER_PROFILE_CACHE_NAMESPACES.PUBLIC}*`,
+  ]),
   deleteUser
 );
 
@@ -183,13 +199,21 @@ router.delete(
 router.post(
   "/follow/:userId",
   protect,
-  invalidateCacheMiddleware([`${CACHE_KEYS.USER}*:followers`, `${CACHE_KEYS.USER}*:following`]),
+  invalidateCacheMiddleware([
+    `${CACHE_KEYS.USER}*:followers*`,
+    `${CACHE_KEYS.USER}*:following*`,
+    `${USER_PROFILE_CACHE_NAMESPACES.PUBLIC}*`,
+  ]),
   followUser
 );
 router.delete(
   "/unfollow/:userId",
   protect,
-  invalidateCacheMiddleware([`${CACHE_KEYS.USER}*:followers`, `${CACHE_KEYS.USER}*:following`]),
+  invalidateCacheMiddleware([
+    `${CACHE_KEYS.USER}*:followers*`,
+    `${CACHE_KEYS.USER}*:following*`,
+    `${USER_PROFILE_CACHE_NAMESPACES.PUBLIC}*`,
+  ]),
   unfollowUser
 );
 

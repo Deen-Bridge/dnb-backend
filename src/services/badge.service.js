@@ -2,6 +2,7 @@ import Badge from "../models/badge.model.js";
 import UserBadge from "../models/user-badge.model.js";
 import CourseProgress from "../models/CourseProgress.js";
 import { DEFAULT_BADGES } from "../utils/badge-criteria.js";
+import { invalidateUserBadgeCache } from "../utils/userCacheInvalidation.js";
 
 export class BadgeService {
   async seedDefaultBadges() {
@@ -72,6 +73,10 @@ export class BadgeService {
           }
         }
       }
+    }
+
+    if (newlyAwarded.length > 0) {
+      await invalidateUserBadgeCache(userId);
     }
 
     return newlyAwarded;
