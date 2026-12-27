@@ -110,7 +110,8 @@ forced exit happens after 10 seconds. Note the Kubernetes
   `MONGO_REPLICA_SET`, `MONGO_READ_PREFERENCE`, `MONGO_MAX_POOL_SIZE`,
   `MONGO_MIN_POOL_SIZE`. The production version is **unverified**; the repo
   tests against 6.0 and develops against 7.0.
-- Seed/migration scripts are in `package.json` (`db:seed*`, `migrate:*`).
+- Seed/migration scripts are in `package.json` (`db:seed*`, `seed:*`, `migrate:*`).
+- **Achievement definitions (`npm run seed:achievements`)**: `GET /api/achievements` is strictly read-only and never writes to MongoDB. Run `npm run seed:achievements` (idempotent, concurrency-safe) during initial environment provisioning and whenever `src/data/achievements.json` changes, before shifting production traffic—or invoke `POST /api/achievements/seed` as a 2FA-verified admin. If definitions have not been seeded, `GET /api/achievements` returns `503` (`ACHIEVEMENTS_NOT_SEEDED`) and emits an `achievements_not_seeded` error log.
 
 ### Redis (effectively required for readiness)
 

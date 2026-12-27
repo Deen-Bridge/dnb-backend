@@ -21,6 +21,7 @@ This guide documents every seed, migration and data script in the repository. It
 | `npm run db:seed:clean` | `mongo/seeds/index.js --clean` | **YES** | Wipe users, courses, books and spaces, insert nothing |
 | `npm run seed` | `src/scripts/seedDatabase.js` | **YES** | Legacy script: wipe courses, books and spaces, insert sample data |
 | `npm run seed:categories` | `src/scripts/seedCategories.js` | No | Upsert the default category tree |
+| `npm run seed:achievements` | `src/scripts/seedAchievements.js` | No | Validate and upsert achievement definitions idempotently |
 | `npm run migrate:categories` | `src/scripts/migrateCategories.js` | No (updates documents) | Link existing courses and books to `Category` documents |
 | `npm run migrate:review-stats` | `src/migrations/backfillReviewStats.js` | No (updates documents) | Recompute rating stats on courses and books from their reviews |
 | (no npm script) `node src/scripts/auditPayouts.js` | `src/scripts/auditPayouts.js` | No | Read-only educator payout ledger audit |
@@ -111,5 +112,6 @@ It does not delete data, but it does modify existing course and book documents (
 
 ## Other data scripts
 
+- `npm run seed:achievements` (`src/scripts/seedAchievements.js`): validates `src/data/achievements.json` and upserts all achievement definitions by `slug` using atomic `bulkWrite` with concurrent duplicate-key retry. Idempotent and non-destructive; safe to run during deployments, migrations, or maintenance windows (or triggered via `POST /api/achievements/seed` by a 2FA-verified admin). Requires `MONGO_URI`. Public `GET /api/achievements` never writes to the database and returns `503` (`ACHIEVEMENTS_NOT_SEEDED`) if definitions have not been seeded.
 - `npm run migrate:review-stats` (`src/migrations/backfillReviewStats.js`): for every course and book, recomputes `rating`, `numReviews` and `ratingBreakdown` from the embedded `reviews` and updates only documents whose stored values differ. Requires `MONGO_URI`.
 - `node src/scripts/auditPayouts.js` (no npm script): reads the educator earnings ledger and compares it to stored balances using the app's DB config and logger. It reports mismatches and exits with code 1 if any are found, 0 otherwise. It is an audit and does not seed anything.

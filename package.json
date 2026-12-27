@@ -18,6 +18,7 @@
     "db:seed:reset": "node mongo/seeds/index.js --reset",
     "db:seed:clean": "node mongo/seeds/index.js --clean",
     "seed:categories": "node src/scripts/seedCategories.js",
+    "seed:achievements": "node src/scripts/seedAchievements.js",
     "migrate:categories": "node src/scripts/migrateCategories.js",
     "migrate:review-stats": "node src/migrations/backfillReviewStats.js",
     "payouts:audit": "node src/scripts/auditPayouts.js",
