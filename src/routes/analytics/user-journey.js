@@ -1,7 +1,9 @@
 import express from "express";
 import { protect, authorizeRoles } from "../../middlewares/authMiddleware.js";
+import { adminLimiter } from "../../middlewares/security.js";
 import {
   getJourneyHandler,
+  getAdminJourneyHandler,
   getFlowPatternsHandler,
   getPageStatsHandler,
   getJourneySummaryHandler,
@@ -13,22 +15,16 @@ const router = express.Router();
 // All journey analytics endpoints require authentication
 router.use(protect);
 
-// Get a user's journey events (filtered by session, date range, etc.)
+// Self-scoped personal journey events (authenticated caller's own history only)
 router.get("/", getJourneyHandler);
 
-// Get summary metrics for journeys
-router.get("/summary", getJourneySummaryHandler);
-
-// Get common user flow patterns (page transitions)
-router.get("/patterns", getFlowPatternsHandler);
-
-// Get page visit statistics
-router.get("/page-stats", getPageStatsHandler);
-
-// Manually record a journey event (for client-side tracking)
+// Manually record a self-scoped journey event (honors DNT / x-analytics-consent)
 router.post("/events", recordEventManuallyHandler);
 
-// Admin-only: bulk query across all users
-router.get("/admin/all", authorizeRoles("admin"), getJourneyHandler);
+// Admin-only, rate-limited, audited aggregate journey analytics
+router.get("/summary", authorizeRoles("admin"), adminLimiter, getJourneySummaryHandler);
+router.get("/patterns", authorizeRoles("admin"), adminLimiter, getFlowPatternsHandler);
+router.get("/page-stats", authorizeRoles("admin"), adminLimiter, getPageStatsHandler);
+router.get("/admin/all", authorizeRoles("admin"), adminLimiter, getAdminJourneyHandler);
 
 export default router;

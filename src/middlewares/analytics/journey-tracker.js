@@ -32,21 +32,27 @@ const SKIP_PAGE_VISIT = /^\/(metrics|health|ping)(\/|$)/;
  * treated as page visits; actions captured by trackAction cover everything
  * else. Tracking is fire-and-forget so it never slows the request.
  */
+const isConsentDenied = (req) => {
+  const dnt = String(req.headers?.["dnt"] || "").trim();
+  const consent = String(req.headers?.["x-analytics-consent"] || "").trim().toLowerCase();
+  return dnt === "1" || consent === "denied" || consent === "false";
+};
+
 export const trackPageVisit = (req, res, next) => {
   if (req.method !== "GET") return next();
   if (SKIP_PAGE_VISIT.test(req.path)) return next();
+  if (isConsentDenied(req)) return next();
 
   const event = {
     userId: req.user?._id || null,
     sessionId: getSessionId(req),
     eventType: "page_visit",
-    page: req.originalUrl || req.url,
+    page: req.path || (req.originalUrl || req.url || "/").split("?")[0],
     referrer: req.headers.referer || req.headers.referrer || null,
-    userAgent: req.headers["user-agent"] || null,
+    userAgent: null,
     ipHash: hashIp(req.ip || req.connection?.remoteAddress),
     metadata: {
       method: req.method,
-      query: req.query,
     },
   };
 

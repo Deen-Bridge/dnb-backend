@@ -137,7 +137,19 @@ describe("Issue #246 — user journey tracking end-to-end (real paths)", () => {
     expect(res.body.pagination.total).toBe(2);
   });
 
-  it("identifies common flow patterns (transitions) across sessions", async () => {
+  it("identifies common flow patterns for 2FA-verified admin when cohort meets minimum size and blocks students", async () => {
+    const adminUser = await User.create({
+      name: "Analytics Admin",
+      email: "journey-admin@example.com",
+      password: "Qx7#vLmp92Zt",
+      role: "admin",
+      twoFactor: { enabled: true },
+    });
+    const adminToken = jwt.sign(
+      { userId: adminUser._id, sessionId: "admin-session", is2FAVerified: true },
+      process.env.JWT_SECRET || "deenbridge-dev-only-secret"
+    );
+
     const mk = (sessionId, page, createdAgoMs) => ({
       sessionId,
       page,
@@ -147,19 +159,27 @@ describe("Issue #246 — user journey tracking end-to-end (real paths)", () => {
     await UserJourneyEvent.create([
       mk("flowA", "/home", 3000),
       mk("flowA", "/courses", 2000),
-      mk("flowA", "/course/1", 1000),
       mk("flowB", "/home", 3000),
       mk("flowB", "/courses", 2000),
       mk("flowC", "/home", 3000),
       mk("flowC", "/courses", 2000),
+      mk("flowD", "/home", 3000),
+      mk("flowD", "/courses", 2000),
+      mk("flowE", "/home", 3000),
+      mk("flowE", "/courses", 2000),
     ]);
 
-    const res = await request(app)
+    const studentRes = await request(app)
       .get("/api/analytics/journey/patterns")
       .set("Authorization", `Bearer ${token}`);
-    expect(res.statusCode).toBe(200);
-    expect(res.body.success).toBe(true);
-    expect(res.body.data[0]).toEqual({ from: "/home", to: "/courses", count: 3 });
+    expect(studentRes.statusCode).toBe(403);
+
+    const adminRes = await request(app)
+      .get("/api/analytics/journey/patterns")
+      .set("Authorization", `Bearer ${adminToken}`);
+    expect(adminRes.statusCode).toBe(200);
+    expect(adminRes.body.success).toBe(true);
+    expect(adminRes.body.data[0]).toEqual({ from: "/home", to: "/courses", count: 5 });
   });
 
   it("guards the analytics endpoints (401 anonymous)", async () => {
