@@ -91,6 +91,9 @@ export const AUDIT_ACTIONS = Object.freeze({
   // Security controls
   SECURITY_IP_BLOCK:         "security.ip_block",
   SECURITY_IP_UNBLOCK:       "security.ip_unblock",
+
+  // Analytics access auditing (issue #631)
+  ANALYTICS_JOURNEY_ACCESSED: "analytics.journey.accessed",
 });
 
 const ACTION_VALUES = Object.values(AUDIT_ACTIONS);

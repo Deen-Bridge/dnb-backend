@@ -39,11 +39,17 @@ jest.unstable_mockModule("../src/config/logger.js", () => ({
   },
 }));
 
+let currentMockRole = "student";
+
+jest.unstable_mockModule("../src/services/audit/auditService.js", () => ({
+  recordAudit: jest.fn(),
+}));
+
 jest.unstable_mockModule("../src/middlewares/authMiddleware.js", () => ({
   protect: (req, _res, next) => {
     req.user = {
       _id: new mongoose.Types.ObjectId(),
-      role: "student",
+      role: currentMockRole,
     };
     next();
   },
@@ -77,6 +83,7 @@ const mount = () => {
 describe("Issue #246 — User Journey Tracking", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    currentMockRole = "student";
   });
 
   describe("GET /api/analytics/journey (getJourneyHandler)", () => {
@@ -120,12 +127,12 @@ describe("Issue #246 — User Journey Tracking", () => {
       expect(res.body.success).toBe(true);
     });
 
-    it("supports date range filtering", async () => {
+    it("supports bounded date range filtering", async () => {
       mockFind.mockReturnValue(buildChainableQuery([]));
       mockCountDocuments.mockResolvedValue(0);
 
       const res = await request(mount()).get(
-        "/api/analytics/journey?startDate=2026-01-01&endDate=2026-12-31"
+        "/api/analytics/journey?startDate=2026-01-01&endDate=2026-01-31"
       );
 
       expect(res.status).toBe(200);
@@ -134,7 +141,11 @@ describe("Issue #246 — User Journey Tracking", () => {
   });
 
   describe("GET /api/analytics/journey/summary (getJourneySummaryHandler)", () => {
-    it("returns 200 with summary metrics", async () => {
+    beforeEach(() => {
+      currentMockRole = "admin";
+    });
+
+    it("returns 200 with summary metrics for admin when cohort meets threshold", async () => {
       mockAggregate.mockResolvedValue([
         {
           totalEvents: 150,
@@ -151,6 +162,7 @@ describe("Issue #246 — User Journey Tracking", () => {
       expect(res.body.success).toBe(true);
       expect(res.body.data.totalEvents).toBe(150);
       expect(res.body.data.uniqueSessions).toBe(45);
+      expect(res.body.data.suppressed).toBe(false);
     });
 
     it("returns default summary when no events exist", async () => {
@@ -165,20 +177,31 @@ describe("Issue #246 — User Journey Tracking", () => {
   });
 
   describe("GET /api/analytics/journey/patterns (getFlowPatternsHandler)", () => {
-    it("returns 200 with flow patterns", async () => {
-      mockAggregate.mockResolvedValue([
-        {
-          _id: "session1",
+    beforeEach(() => {
+      currentMockRole = "admin";
+    });
+
+    it("returns 200 with flow patterns for admin when cohort meets threshold", async () => {
+      mockAggregate.mockResolvedValue(
+        Array.from({ length: 5 }, (_, idx) => ({
+          _id: `session${idx}`,
           pages: ["/home", "/courses", "/courses/123"],
+          userIds: [`user${idx}`],
           count: 3,
-        },
-      ]);
+        }))
+      );
 
       const res = await request(mount()).get("/api/analytics/journey/patterns");
 
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
       expect(Array.isArray(res.body.data)).toBe(true);
+      expect(res.body.data).toEqual(
+        expect.arrayContaining([
+          { from: "/home", to: "/courses", count: 5 },
+          { from: "/courses", to: "/courses/:id", count: 5 },
+        ])
+      );
     });
 
     it("returns empty patterns when no multi-page sessions exist", async () => {
@@ -193,7 +216,11 @@ describe("Issue #246 — User Journey Tracking", () => {
   });
 
   describe("GET /api/analytics/journey/page-stats (getPageStatsHandler)", () => {
-    it("returns 200 with page visit statistics", async () => {
+    beforeEach(() => {
+      currentMockRole = "admin";
+    });
+
+    it("returns 200 with page visit statistics for admin when cohort meets threshold", async () => {
       mockAggregate.mockResolvedValue([
         { page: "/home", visits: 100, uniqueSessions: 50, uniqueUsers: 40 },
         { page: "/courses", visits: 80, uniqueSessions: 40, uniqueUsers: 35 },
@@ -262,20 +289,18 @@ describe("Issue #246 — User Journey Tracking", () => {
 
   describe("Authentication", () => {
     it("requires authentication for all journey endpoints", async () => {
-      // Create app without auth middleware
       const unauthApp = express();
       unauthApp.use(express.json());
       unauthApp.use("/api/analytics/journey", userJourneyRoutes);
 
-      // The protect middleware is mocked to always pass, so this test
-      // verifies the routes are wired and respond
       const res = await request(unauthApp).get("/api/analytics/journey");
       expect(res.status).not.toBe(404);
     });
   });
 
   describe("Response envelope consistency", () => {
-    it("all endpoints return success boolean and data key", async () => {
+    it("all endpoints return success boolean and data key for admin", async () => {
+      currentMockRole = "admin";
       mockFind.mockReturnValue(buildChainableQuery([]));
       mockCountDocuments.mockResolvedValue(0);
       mockAggregate.mockResolvedValue([]);

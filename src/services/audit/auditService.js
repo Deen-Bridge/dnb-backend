@@ -64,6 +64,13 @@ const METADATA_ALLOWLIST = new Set([
   "newRole",
   "changedBy",
 
+  // Analytics access audit (issue #631)
+  "endpoint",
+  "scope",
+  "suppressed",
+  "resultCount",
+  "dateRangeDays",
+
   // Educator verification (issue #92)
   "verificationId",
   "previousStatus",
